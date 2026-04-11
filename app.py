@@ -9,13 +9,12 @@ from database import init_db
 
 st.set_page_config(
     page_title="Trading Journal - MNQ1",
-    page_icon="\U0001F4C8",
+    page_icon="📈",
     layout="wide"
 )
 
 init_db()
 
-# CSS global - aplicat o singura data, persistent
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap');
@@ -27,7 +26,6 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"],
     color: #e0e0e0 !important;
 }
 
-/* Keep Streamlit material icons rendering correctly */
 span.material-icons,
 span.material-icons-outlined,
 span.material-icons-round,
@@ -228,27 +226,46 @@ hr {
 ::-webkit-scrollbar-track { background: #0d0d0d; }
 ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #00ff88; }
+
+/* Tabs styling */
+button[data-baseweb="tab"] {
+    background-color: #1a1a1a !important;
+    color: #e0e0e0 !important;
+    font-family: 'JetBrains Mono', monospace !important;
+    border-radius: 8px 8px 0 0 !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #00ff88 !important;
+    border-bottom: 2px solid #00ff88 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
-st.sidebar.title("\U0001F4C8 Trading Journal")
+st.sidebar.title("📈 Trading Journal")
 st.sidebar.markdown("---")
 
 pagina = st.sidebar.radio(
     "Navigare",
-    ["\U0001F4DD Jurnal Zilnic", "\U0001F4CB Istoric", "\U0001F4CA Statistici"]
+    ["📝 Jurnal Zilnic", "📋 Istoric", "📊 Statistici", "💰 Capital"]
 )
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("**Instrument:** MNQ1 / USTEC")
 st.sidebar.markdown("**Sesiune:** NY Open")
 
-if pagina == "\U0001F4DD Jurnal Zilnic":
+if pagina == "📝 Jurnal Zilnic":
     from pages_modules import jurnal
     jurnal.show()
-elif pagina == "\U0001F4CB Istoric":
+
+elif pagina == "📋 Istoric":
     from pages_modules import istoric
     istoric.show()
-elif pagina == "\U0001F4CA Statistici":
+
+elif pagina == "📊 Statistici":
     from pages_modules import statistici
     statistici.show()
+
+elif pagina == "💰 Capital":
+    from pages_modules import capital
+    capital.show()

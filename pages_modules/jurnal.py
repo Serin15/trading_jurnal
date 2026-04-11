@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from database import salveaza_zi, salveaza_trade
+from database import salveaza_zi, salveaza_trade, get_toate_conturile
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, "screenshots")
@@ -77,6 +77,21 @@ def show():
 
     st.markdown('<div class="section-header">▶ DUPĂ NY — TRADE-URI</div>', unsafe_allow_html=True)
 
+    # Selectare cont global pentru ziua respectiva
+    df_conturi = get_toate_conturile()
+    if not df_conturi.empty:
+        optiuni_conturi = ["— Fără cont —"] + df_conturi["nume"].tolist()
+        cont_selectat = st.selectbox("🏦 Cont folosit azi", optiuni_conturi, key="cont_azi")
+        if cont_selectat != "— Fără cont —":
+            cont_id_global = int(df_conturi[df_conturi["nume"] == cont_selectat]["id"].values[0])
+        else:
+            cont_id_global = None
+    else:
+        st.info("💡 Nu ai conturi adăugate. Mergi la pagina **💰 Capital** să adaugi unul.")
+        cont_id_global = None
+
+    st.divider()
+
     if "numar_trades" not in st.session_state:
         st.session_state.numar_trades = 1
 
@@ -115,10 +130,32 @@ def show():
             outcome   = c2.selectbox("Outcome",   ["", "WIN", "LOSS", "BE", "SKIP", "NO SETUP"], key=f"outcome_{i}")
             rr        = c3.number_input("R:R", min_value=0.0, max_value=20.0, step=0.25, value=0.0, key=f"rr_{i}")
 
+            # ── RISC FINANCIAR ──
+            st.markdown('<div class="section-header section-header-amber">💰 RISC FINANCIAR</div>', unsafe_allow_html=True)
+            c1, c2, c3 = st.columns(3)
+            risc_dolari  = c1.number_input("Risc ($)", min_value=0.0, step=10.0, value=0.0, key=f"risc_usd_{i}")
+            risc_procent = c2.number_input("Risc (%)", min_value=0.0, max_value=100.0, step=0.1, value=0.0, key=f"risc_pct_{i}")
+
+            # Calcul profit automat si preview
+            if risc_dolari > 0 and outcome in ["WIN", "LOSS", "BE"]:
+                if outcome == "WIN" and rr > 0:
+                    profit_calc = round(risc_dolari * rr, 2)
+                    c3.metric("Profit estimat", f"+${profit_calc:,.2f}")
+                elif outcome == "LOSS":
+                    profit_calc = -risc_dolari
+                    c3.metric("Pierdere", f"-${risc_dolari:,.2f}")
+                elif outcome == "BE":
+                    profit_calc = 0.0
+                    c3.metric("Break Even", "$0.00")
+                else:
+                    profit_calc = 0.0
+            else:
+                profit_calc = 0.0
+
             if outcome == "WIN":
-                st.success(f"✅ WIN — R:R: {rr}R")
+                st.success(f"✅ WIN — R:R: {rr}R" + (f" — Profit: +${profit_calc:,.2f}" if risc_dolari > 0 and rr > 0 else ""))
             elif outcome == "LOSS":
-                st.error("❌ LOSS")
+                st.error("❌ LOSS" + (f" — Pierdere: -${risc_dolari:,.2f}" if risc_dolari > 0 else ""))
             elif outcome == "BE":
                 st.warning("➖ Break Even")
 
@@ -145,7 +182,10 @@ def show():
                 "choch": choch, "fvg": fvg, "ob": ob,
                 "zona_extrema": zona_extrema, "fva": fva,
                 "tip_entry": tip_entry, "outcome": outcome,
-                "rr": rr, "screenshots": screenshots
+                "rr": rr, "screenshots": screenshots,
+                "risc_dolari":  risc_dolari if risc_dolari > 0 else None,
+                "risc_procent": risc_procent if risc_procent > 0 else None,
+                "profit_dolari": profit_calc,
             })
 
             if i != st.session_state.trades_activi[-1]:
@@ -202,7 +242,11 @@ def show():
                     "tip_entry": trade["tip_entry"],
                     "outcome": trade["outcome"],
                     "rr": trade["rr"] if trade["rr"] > 0 else None,
-                    "screenshot_paths": ",".join(screenshot_paths) if screenshot_paths else None
+                    "screenshot_paths": ",".join(screenshot_paths) if screenshot_paths else None,
+                    "cont_id":       cont_id_global,
+                    "risc_dolari":   trade["risc_dolari"],
+                    "risc_procent":  trade["risc_procent"],
+                    "profit_dolari": trade["profit_dolari"] if trade["profit_dolari"] != 0 else None,
                 }
                 salveaza_trade(trade_data)
 

@@ -8,6 +8,37 @@ DB_PATH = os.path.join(BASE_DIR, "trading_journal.db")
 def get_connection():
     return sqlite3.connect(DB_PATH)
 
+def migrate_db():
+    conn = get_connection()
+    c = conn.cursor()
+    new_columns = [
+        ("trades", "cont_id",       "INTEGER"),
+        ("trades", "risc_dolari",   "REAL"),
+        ("trades", "risc_procent",  "REAL"),
+        ("trades", "profit_dolari", "REAL"),
+    ]
+    for table, col, typ in new_columns:
+        try:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        except Exception:
+            pass
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS conturi (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nume TEXT NOT NULL,
+            tip TEXT NOT NULL,
+            firma TEXT,
+            marime REAL,
+            balanta_start REAL,
+            balanta_curenta REAL,
+            status TEXT DEFAULT 'Activ',
+            data_start TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.commit()
+    conn.close()
+
 def init_db():
     conn = get_connection()
     c = conn.cursor()
@@ -55,6 +86,7 @@ def init_db():
     """)
     conn.commit()
     conn.close()
+    migrate_db()
 
 def salveaza_zi(data):
     conn = get_connection()
@@ -84,11 +116,13 @@ def salveaza_trade(trade):
         INSERT INTO trades (
             zi_id, numar_trade,
             choch_format, fvg, ob, zona_extrema, fva,
-            tip_entry, outcome, rr, screenshot_paths
+            tip_entry, outcome, rr, screenshot_paths,
+            cont_id, risc_dolari, risc_procent, profit_dolari
         ) VALUES (
             :zi_id, :numar_trade,
             :choch_format, :fvg, :ob, :zona_extrema, :fva,
-            :tip_entry, :outcome, :rr, :screenshot_paths
+            :tip_entry, :outcome, :rr, :screenshot_paths,
+            :cont_id, :risc_dolari, :risc_procent, :profit_dolari
         )
     """, trade)
     conn.commit()
@@ -163,3 +197,54 @@ def update_zi(zi_id, data):
     """, {**data, "id": int(zi_id)})
     conn.commit()
     conn.close()
+
+def get_toate_conturile():
+    conn = get_connection()
+    df = pd.read_sql("SELECT * FROM conturi ORDER BY created_at DESC", conn)
+    conn.close()
+    return df
+
+def salveaza_cont(data):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("""
+        INSERT INTO conturi (nume, tip, firma, marime, balanta_start, balanta_curenta, status, data_start)
+        VALUES (:nume, :tip, :firma, :marime, :balanta_start, :balanta_curenta, :status, :data_start)
+    """, data)
+    cont_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return cont_id
+
+def update_balanta_cont(cont_id, balanta_noua):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("UPDATE conturi SET balanta_curenta = ? WHERE id = ?",
+              (balanta_noua, int(cont_id)))
+    conn.commit()
+    conn.close()
+
+def sterge_cont(cont_id):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("DELETE FROM conturi WHERE id = ?", (int(cont_id),))
+    conn.commit()
+    conn.close()
+
+def get_trades_financiar():
+    conn = get_connection()
+    df = pd.read_sql("""
+        SELECT
+            t.id, t.outcome, t.rr,
+            t.risc_dolari, t.risc_procent, t.profit_dolari,
+            t.cont_id,
+            z.data, z.an, z.luna, z.tip_zi,
+            c.nume as cont_nume, c.tip as cont_tip, c.firma, c.marime
+        FROM trades t
+        JOIN zile z ON t.zi_id = z.id
+        LEFT JOIN conturi c ON t.cont_id = c.id
+        WHERE t.risc_dolari IS NOT NULL
+        ORDER BY z.data ASC
+    """, conn)
+    conn.close()
+    return df
